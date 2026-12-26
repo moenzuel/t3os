@@ -179,6 +179,16 @@ First boot compares the clock with `https://pkgs.tailscale.com` and corrects it.
 accepts an expired certificate, but still checks who signed it and for which host.
 After that, chrony keeps the time from the servers of Ubuntu and Cloudflare.
 
+On a restricted network, allow outbound **UDP 123** for NTP and **TCP 4460** for
+[Network Time Security (NTS) key exchange](https://ubuntu.com/server/docs/how-to/networking/chrony-client/)
+to those servers. UDP alone is not enough for chrony to authenticate the time.
+
+The clock can look right after first boot and drift later. If the doctor warns about
+time, give chrony a minute and check again. Look at `chronyc tracking` and
+`journalctl -u chrony` if the warning stays. Check the source marked `*` in
+`chronyc -n sources` against `sudo chronyc -n authdata`. For NTS, look for mode
+`NTS` and nonzero values for `KeyID`, `Type` and `KLen` on that same line.
+
 ## Memory
 
 Firmware can keep memory for a built-in GPU. One PC with a Ryzen AI Max+ 395 kept
