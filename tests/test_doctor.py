@@ -22,8 +22,9 @@ class TimeTests(unittest.TestCase):
     def test_synchronization_is_independent_of_the_http_clock_offset(self):
         for rc, value, expected in ((0, "no\n", doctor.WARN), (0, "yes\n", doctor.OK),
                                     (0, "", doctor.SKIP), (None, "", doctor.SKIP)):
-            with self.subTest(value=value), mock.patch.object(doctor, "run", return_value=(rc, value, "")):
+            with self.subTest(value=value), mock.patch.object(doctor, "run", return_value=(rc, value, "")) as run:
                 self.assertEqual(doctor.boot_time_sync(None)[0], expected)
+                run.assert_called_once_with(["timedatectl", "show", "-p", "NTPSynchronized", "--value"], timeout=3)
 
     def test_only_the_selected_source_counts(self):
         sources = "^,+,192.0.2.1,2,6,377,5,0,0,0\n^,*,2001:db8::1,2,6,377,5,0,0,0\n"
@@ -40,8 +41,12 @@ class TimeTests(unittest.TestCase):
             data = other + (f"2001:db8::1,{auth},60,0,0,8,64\n" if auth else "")
             with self.subTest(auth=auth), mock.patch.object(doctor, "run", side_effect=[
                 (0, sources, ""), (rc, data, ""),
-            ]):
+            ]) as run:
                 status, detail = doctor.boot_time_auth(None)
+                self.assertEqual(run.call_args_list, [
+                    mock.call(["chronyc", "-c", "sources"], timeout=3),
+                    mock.call(["sudo", "-n", "chronyc", "-c", "authdata"], timeout=3),
+                ])
                 self.assertEqual(status, expected)
                 self.assertNotIn("2001:db8::1", detail)
 
@@ -49,7 +54,7 @@ class TimeTests(unittest.TestCase):
         for rc, sources in ((0, "^,?,192.0.2.1,0,6,0,0,0,0,0"), (None, "")):
             with mock.patch.object(doctor, "run", return_value=(rc, sources, "")) as run:
                 self.assertEqual(doctor.boot_time_auth(None)[0], doctor.SKIP)
-                self.assertEqual(run.call_count, 1)
+                run.assert_called_once_with(["chronyc", "-c", "sources"], timeout=3)
 
 
 class VncTests(unittest.TestCase):
