@@ -26,36 +26,6 @@ class TimeTests(unittest.TestCase):
                 self.assertEqual(doctor.boot_time_sync(None)[0], expected)
                 run.assert_called_once_with(["timedatectl", "show", "-p", "NTPSynchronized", "--value"], timeout=3)
 
-    def test_only_the_selected_source_counts(self):
-        sources = "^,+,192.0.2.1,2,6,377,5,0,0,0\n^,*,2001:db8::1,2,6,377,5,0,0,0\n"
-        other = "192.0.2.1,NTS,3,30,128,60,0,0,8,64\n"
-        for rc, auth, expected in (
-            (0, "NTS,1,30,128", doctor.OK),
-            (0, "-,0,0,0", doctor.WARN),
-            (0, "SK,1,1,128", doctor.OK),
-            (0, "NTS,0,0,0", doctor.SKIP),
-            (0, "NTS,?,30,128", doctor.SKIP),
-            (0, "", doctor.SKIP),
-            (1, "NTS,1,30,128", doctor.SKIP),
-        ):
-            data = other + (f"2001:db8::1,{auth},60,0,0,8,64\n" if auth else "")
-            with self.subTest(auth=auth), mock.patch.object(doctor, "run", side_effect=[
-                (0, sources, ""), (rc, data, ""),
-            ]) as run:
-                status, detail = doctor.boot_time_auth(None)
-                self.assertEqual(run.call_args_list, [
-                    mock.call(["chronyc", "-c", "sources"], timeout=3),
-                    mock.call(["sudo", "-n", "chronyc", "-c", "authdata"], timeout=3),
-                ])
-                self.assertEqual(status, expected)
-                self.assertNotIn("2001:db8::1", detail)
-
-    def test_no_selection_or_no_chrony_skips_authentication(self):
-        for rc, sources in ((0, "^,?,192.0.2.1,0,6,0,0,0,0,0"), (None, "")):
-            with mock.patch.object(doctor, "run", return_value=(rc, sources, "")) as run:
-                self.assertEqual(doctor.boot_time_auth(None)[0], doctor.SKIP)
-                run.assert_called_once_with(["chronyc", "-c", "sources"], timeout=3)
-
 
 class VncTests(unittest.TestCase):
     def test_the_managed_screen_needs_a_password_even_when_listening(self):

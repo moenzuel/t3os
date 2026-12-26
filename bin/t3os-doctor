@@ -343,32 +343,6 @@ def boot_time_sync(box: Box) -> Result:
     return OK, "clock synchronized"
 
 
-@check("boot", "time-auth", linux_only=True)
-def boot_time_auth(box: Box) -> Result:
-    # CSV uses addresses, so two servers with the same name stay distinct.
-    rc, out, _ = run(["chronyc", "-c", "sources"], timeout=3)
-    if rc != 0:
-        return SKIP, "cannot read chrony sources"
-    selected = re.search(r"^[\^=],\*,([^,\n]+),", out, re.M)
-    if not selected:
-        return SKIP, "chrony has not selected an NTP source"
-    rc, out, _ = run(["sudo", "-n", "chronyc", "-c", "authdata"], timeout=3)
-    if rc != 0:
-        return SKIP, "cannot read chrony authentication data"
-    for line in out.splitlines():
-        fields = line.split(",")
-        if len(fields) < 5 or fields[0] != selected[1]:
-            continue
-        if fields[1] == "-":
-            return WARN, "selected time source is unauthenticated. Check chronyc sources and the NTS settings"
-        if fields[1] == "SK":
-            return OK, "selected time source uses a symmetric key"
-        # NTS mode alone does not mean key exchange succeeded. Check KeyID, Type and KLen.
-        if fields[1] == "NTS" and all(v.isdecimal() and int(v) > 0 for v in fields[2:5]):
-            return OK, "selected time source uses NTS"
-    return SKIP, "cannot verify authentication of the selected time source"
-
-
 @check("boot", "tailscale")
 def boot_tailscale(box: Box) -> Result:
     # The macOS app binary crashes when started through a symlink, so resolve it.
